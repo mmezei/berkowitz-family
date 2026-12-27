@@ -6,6 +6,11 @@ $ErrorActionPreference = 'Stop'
 $site   = $PSScriptRoot
 $source = (Resolve-Path (Join-Path $site '..\YichusProject\genealogy\final\berkowitz-modern\The-Berkowitz-Family.html')).ProviderPath
 
+# Run npx with the installed Node directly. The npx.ps1 in %APPDATA%\npm finds a stale global "node"
+# package there (2021) instead of node.exe and fails with "Could not determine Node.js install directory".
+$nodeDir = if ($env:ProgramFiles) { Join-Path $env:ProgramFiles 'nodejs' } else { 'C:\Program Files\nodejs' }
+function npx { & (Join-Path $nodeDir 'node.exe') (Join-Path $nodeDir 'node_modules\npm\bin\npx-cli.js') @args }
+
 if (-not $env:STATICRYPT_PASSWORD) {
     $secure = Read-Host 'Family password' -AsSecureString
     $env:STATICRYPT_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
@@ -39,9 +44,15 @@ try {
     Copy-Item -Force 'out\index.html' (Join-Path $site 'index.html')
     Copy-Item -Force '.staticrypt.json' $site
 }
+catch {
+    Write-Host "`nBuild failed: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host $_.InvocationInfo.PositionMessage
+    throw
+}
 finally {
     Pop-Location
-    Remove-Item -Recurse -Force $work
+    # Never let clean-up hide the real error above.
+    Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
     Remove-Item Env:STATICRYPT_PASSWORD -ErrorAction SilentlyContinue
 }
 
